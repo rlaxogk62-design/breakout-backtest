@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>단타 백테스트 — 변동성 돌파를 15분봉으로 다시 계산</title>
+<meta name="description" content="기간·규칙·배율을 넣으면 바이낸스 BTCUSDT 15분봉으로 변동성 돌파 단타를 다시 계산해 자산 변화, 해마다 성적, 매매 일지를 보여 줍니다.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><b>단타 백테스트</b><span class="sub">바이낸스 BTCUSDT · 변동성 돌파</span></div>
+  <div class="badge" id="badge">시세 준비 중</div>
+</header>
+<nav class="tabs" aria-label="바로 가기">
+  <a class="tab on" href="#result">결과</a>
+  <a class="tab" href="#years">해마다</a>
+  <a class="tab" href="#chart">가격과 매매</a>
+  <a class="tab" href="#log">매매 일지</a>
+  <a class="tab" href="#sweep">주변 설정</a>
+  <a class="tab" href="#how">계산 방법</a>
+</nav>
+
+<main>
+  <section class="hero" style="--photo-main:url('img/hero-main.jpg'); --photo-inset:url('img/hero-inset.jpg')">
+    <div class="eyebrow">단타 백테스트 · 바이낸스 BTCUSDT 15분봉</div>
+    <h1>변동성 돌파로 하루 한&nbsp;번 거래했다면 남았을&nbsp;돈</h1>
+    <p>기간과 규칙·배율을 고르면 15분봉으로 날마다 다시 계산해 <b>자산 변화</b>와 해마다 성적, 매매 일지를 보여 줍니다. 오늘 시가 ± k × 어제 변동폭에 먼저 닿는 쪽으로 들어가 다음 날 오전 9시에 나오는 규칙입니다.</p>
+    <p class="result" id="hero-result">시세를 받으면 결과가 여기에 나옵니다.</p>
+    <div class="row">
+      <button class="primary go" id="refresh">최신 시세로 다시 계산</button>
+      <button id="rule">기록 중인 규칙으로</button>
+    </div>
+    <div class="load" id="load" hidden><div class="bar"><i id="load-bar"></i></div><span id="load-text"></span></div>
+    <p class="fine" id="hero-data"></p>
+    <div class="heroart" aria-hidden="true"><i class="main"></i><i class="inset"></i></div>
+  </section>
+
+  <div class="work">
+    <aside class="panel" aria-label="설정">
+      <fieldset>
+        <legend>기간</legend>
+        <div class="seg" data-id="period">
+          <button data-v="all">2018-04 ~ 오늘</button>
+          <button data-v="recent">2022 ~ 오늘</button>
+          <button data-v="y1">최근 1년</button>
+          <button data-v="early">2019-10 ~ 2021</button>
+          <button data-v="spot">2018-04 ~ 2019-09</button>
+          <button data-v="paper">가상 매매 기록</button>
+          <button data-v="custom">직접</button>
+        </div>
+        <div class="dates" id="dates" hidden>
+          <label>첫날<input type="date" id="from" min="2017-08-18"></label>
+          <label>끝날<input type="date" id="to" min="2017-08-18"></label>
+        </div>
+        <p class="hint">날짜는 한국 오전 9시에 시작하는 하루입니다. 2019-09까지는 선물이 없어 현물 가격으로 계산합니다.</p>
+      </fieldset>
+      <fieldset>
+        <legend>들어가는 규칙</legend>
+        <label class="sl">기준가 폭 k <output id="o-k"></output><input type="range" id="k" min="0.1" max="1.5" step="0.05"></label>
+        <p class="hint">기준가 = 오늘 시가 ± k × 어제 (고가 − 저가)</p>
+        <div class="lab">큰 추세</div>
+        <div class="seg" data-id="N">
+          <button data-v="0">없음</button><button data-v="20">20일</button><button data-v="50">50일</button><button data-v="100">100일</button><button data-v="200">200일</button>
+        </div>
+        <p class="hint">어제 종가가 N일 평균보다 위면 롱만, 아래면 숏만 봅니다.</p>
+        <div class="lab">방향</div>
+        <div class="seg" data-id="dir"><button data-v="both">롱·숏</button><button data-v="long">롱만</button><button data-v="short">숏만</button></div>
+        <label class="sl">어제 변동폭 하한 <output id="o-minRange"></output><input type="range" id="minRange" min="0" max="8" step="0.5"></label>
+      </fieldset>
+      <fieldset>
+        <legend>나오는 규칙</legend>
+        <label class="sl">최대 보유 <output id="o-hold"></output><input type="range" id="hold" min="1" max="24" step="1"></label>
+        <label class="sl">손절 (진입가 대비) <output id="o-sl"></output><input type="range" id="sl" min="0" max="10" step="0.25"></label>
+        <label class="sl">익절 (진입가 대비) <output id="o-tp"></output><input type="range" id="tp" min="0" max="20" step="0.5"></label>
+      </fieldset>
+      <fieldset>
+        <legend>크기 · 비용</legend>
+        <label class="sl">레버리지 <output id="o-lev"></output><input type="range" id="lev" min="1" max="25" step="1"></label>
+        <label class="sl">한 번에 넣는 증거금 (자산 대비) <output id="o-ratio"></output><input type="range" id="ratio" min="5" max="100" step="5"></label>
+        <label class="sl">수수료 (들어갈 때·나올 때 각각) <output id="o-fee"></output><input type="range" id="fee" min="0" max="0.1" step="0.005"></label>
+        <label class="sl">들어갈 때 미끄러짐 <output id="o-slip"></output><input type="range" id="slip" min="0" max="0.2" step="0.01"></label>
+        <label class="check"><input type="checkbox" id="funding"> 펀딩비 반영 (선물 기간)</label>
+        <label class="cap">시작 자금 (USDT)<input type="number" id="capital" min="1" step="100" inputmode="decimal"></label>
+      </fieldset>
+      <div class="row"><button id="reset">처음 값으로</button></div>
+    </aside>
+
+    <div class="results">
+      <section id="result">
+        <div class="card info" id="info"><p>시세를 받는 중입니다. 처음에는 15분봉 약 33만 개를 받느라 30초쯤 걸리고, 그다음부터는 새로 나온 봉만 받습니다.</p></div>
+        <div class="card today" id="today" hidden></div>
+        <div class="kpis" id="kpis"></div>
+        <div class="card">
+          <div class="cardhead"><span class="kicker">자산</span>자산 변화와 고점 대비 낙폭
+            <label class="inline"><input type="checkbox" id="logscale"> 비율 눈금</label></div>
+          <div class="chart" id="eq"></div>
+          <p class="note">거래가 끝날 때마다 자산이 바뀝니다. 비율 눈금에서는 같은 높이가 같은 비율의 변화입니다. 위아래로 끌거나 휠로 기간을 넓히고 좁힐 수 있습니다.</p>
+        </div>
+      </section>
+
+      <section id="years" class="two">
+        <div class="card"><div class="cardhead"><span class="kicker">해마다</span>연도별 성적</div><div class="scroll" id="ytable"></div>
+          <p class="note">거래당은 레버리지 전 순손익의 평균, 그해 자산은 그해 첫 거래 전 대비 변화입니다.</p></div>
+        <div class="card"><div class="cardhead"><span class="kicker">달마다</span>달별 자산 변화 (%)</div><div class="scroll" id="mtable"></div>
+          <p class="note">빈칸은 거래가 없던 달입니다.</p></div>
+      </section>
+
+      <section id="chart">
+        <div class="card">
+          <div class="cardhead"><span class="kicker">가격</span>하루봉과 들어간 날<span class="sub">세모 = 들어간 날 (위 롱 · 아래 숏), 초록은 이긴 거래 · 빨강은 진 거래. 누르면 그날 15분봉을 봅니다</span></div>
+          <div class="chart tall" id="price"></div>
+        </div>
+        <div class="card" id="daycard">
+          <div class="cardhead"><span class="kicker">그날</span><span id="day-title">그날 15분봉</span>
+            <span class="row nav"><button id="day-prev">앞 거래</button><button id="day-next">다음 거래</button></span></div>
+          <div class="dayrow"><div class="chart" id="day"></div><ul class="facts" id="day-facts"></ul></div>
+          <p class="note">점선 = 기준가 (흐린 점선은 큰 추세 때문에 보지 않은 쪽). 세모 = 들어간 곳, 마름모 = 나온 곳.</p>
+        </div>
+      </section>
+
+      <section id="log">
+        <div class="card">
+          <div class="cardhead"><span class="kicker">일지</span>매매 일지<span class="sub" id="log-sub"></span></div>
+          <div class="scroll" id="trades"></div>
+          <div class="row pager" id="pager"></div>
+        </div>
+      </section>
+
+      <section id="sweep">
+        <div class="card">
+          <div class="cardhead"><span class="kicker">비교</span>기준가 폭 k × 큰 추세 (나머지 설정은 그대로)
+            <div class="seg small" data-id="metric"><button data-v="mean">거래당</button><button data-v="mult">자산 배수</button><button data-v="mdd">최대 낙폭</button></div></div>
+          <div class="scroll" id="grid"></div>
+          <p class="note">테두리 칸이 지금 설정입니다. 한 칸만 좋고 둘레가 나쁘면 우연일 가능성이 큽니다. 칸을 누르면 그 설정으로 바뀝니다.</p>
+        </div>
+      </section>
+
+      <section id="how">
+        <div class="card">
+          <div class="cardhead"><span class="kicker">방법</span>이 화면은 어떻게 계산하나요</div>
+          <ul class="how">
+            <li><b>하루</b>는 한국 시각 오전 9시(UTC 0시)부터 다음 날 오전 9시까지입니다. 하루에 한 번만 거래합니다.</li>
+            <li><b>들어가기</b>: 기준가 = 오늘 시가 ± k × 어제 (고가 − 저가). 15분봉 고가·저가로 어느 기준가에 먼저 닿았는지 봅니다. 그 봉이 이미 기준가 너머에서 열렸으면 그 봉 시가에 들어간 것으로 칩니다. 같은 15분봉에서 양쪽에 다 닿으면 순서를 알 수 없어 그날은 쉽니다.</li>
+            <li><b>큰 추세</b>: 어제 종가가 N일 종가 평균(어제 포함)보다 위면 롱 기준가만, 아래면 숏 기준가만 봅니다. <b>어제 변동폭 하한</b>을 주면 어제 (고가 − 저가) ÷ 시가가 그보다 작은 날은 쉽니다.</li>
+            <li><b>나오기</b>: 다음 날 오전 9시 첫 15분봉 시가에 나옵니다. 최대 보유를 줄이면 그 시간이 된 봉의 시가에 나옵니다. 손절·익절은 들어간 다음 봉부터 저가·고가로 보고, 한 봉에서 둘 다 닿으면 손절이 먼저라고 봅니다. 들어간 봉 안에서는 진입 전후 순서를 몰라 종가로만 봅니다. 봉이 손절선 너머에서 열리면 그 시가에 나옵니다.</li>
+            <li><b>비용</b>: 들어갈 때와 나올 때 수수료(처음 값 0.045%, 바이낸스 시장가), 들어갈 때 미끄러짐(처음 값 0.02%), 보유 중 실제 펀딩비(8시간마다)를 뺍니다. 손익은 레버리지 전 비율이고, 자산은 거래마다 (1 + 레버리지 × 증거금 비중 × 손익) 배가 됩니다.</li>
+            <li><b>강제청산</b>: 유지 증거금률 0.4%로 청산 가격을 잡고, 들어간 봉부터 15분봉 최저·최고가가 닿으면 그 거래의 증거금을 모두 잃은 것으로 봅니다. 손절이 청산 가격보다 가까우면 손절이 먼저 걸립니다.</li>
+            <li><b>자료</b>: 바이낸스 공개 시세를 이 브라우저가 직접 받아 저장해 둡니다. 2019-09-30까지는 선물이 없어 현물 BTCUSDT 15분봉(펀딩 없음)을, 2019-10-01부터 선물 BTCUSDT 무기한을 씁니다. 큰 추세 평균도 같은 방식으로 잇습니다. 그날이나 전날에 15분봉이 하나라도 빠졌으면 거래하지 않습니다(처음 기간의 현물 자료에 빠진 구간 9군데).</li>
+            <li><b>검산</b>: 처음 값(손절·익절 없음)에서 파이썬 백테스트와 58가지 경우, 거래 26,648건이 날짜·방향·가격·손익까지 같습니다. 2018-04 ~ 2026-12-10, k 0.5 · 50일 추세 · 5배는 1,305건, 자산 ×12.05, 최대 낙폭 −51%입니다. 이 화면이 바이낸스에서 받은 15분봉·펀딩비도 파이썬이 쓴 자료와 봉 하나하나 같습니다(2026-12-11 확인).</li>
+            <li><b>한계</b>: 15분봉 안의 가격 순서는 모릅니다. 실제 주문은 미끄러짐이 더 크거나 체결이 늦을 수 있습니다. 여러 설정을 돌려 보고 가장 좋은 것을 고르면 과거에만 맞는 규칙이 되기 쉽습니다.</li>
+          </ul>
+        </div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<footer class="foot">
+  <div class="in">
+    <div><b>단타 백테스트</b><p>변동성 돌파 규칙을 지난 15분봉으로 다시 계산해 보는 화면</p></div>
+    <div><p>과거 시세로 계산한 가상 결과이며 앞으로의 수익이나 매매 판단을 뜻하지 않습니다. 이 화면은 주문을 내지 않습니다.</p>
+      <p>자료: 바이낸스 공개 시세 (현물·선물 BTCUSDT 15분봉, 펀딩비) · 머리 사진 Unsplash</p></div>
+  </div>
+</footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
+<script src="engine.js"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

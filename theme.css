@@ -1,0 +1,141 @@
+/* my-design 테마 — 숯빛 머리 패널 · 사진 두 장 겹친 콜라주 · 연두 한 색 · Pretendard 하나
+   새 프로젝트: 이 파일을 복사하고 :root 토큰만 바꾼다. 페이지 뼈대는 같은 폴더 page.html.
+   글꼴은 <head>에 Pretendard CDN 한 줄:
+   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+   사진: 머리 패널마다 style="--photo-main:url(img/x-main.jpg); --photo-inset:url(img/x-inset.jpg)" */
+
+:root {
+  /* 색은 셋: 숯빛(어두운 띠), 밝은 바탕+흰 카드, 연두(어두운 곳에서만) */
+  --char: #222320; --lime: #D8EF72;
+  --bg: #F4F4F0; --surface: #FFFFFF; --surface-2: #F0F0EA; --line: #E2E2DB; --line-2: #CACAC1;
+  --ink: #1C1D1A; --text: #3C3D39; --muted: #6B6C65;
+  --accent: #55700F;                       /* 밝은 바탕 위 링크·강조 (흰 바탕 대비 5.7:1) */
+  --on-dark: #F3F2EC; --on-dark-2: #B3B2AA; --on-dark-3: #8E8D85;
+  /* 상태색 — 뜻(좋음·주의·나쁨·정보)으로만 쓴다 */
+  --good: #2D7A4B; --warn: #9A600C; --bad: #C0392B; --info: #2C5E8F;
+  --good-bg: #E7F2EA; --warn-bg: #FAF0DD; --bad-bg: #FBE9E7; --info-bg: #E7EEF6;
+  --sans: 'Pretendard Variable', 'Pretendard', 'Noto Sans KR', 'Malgun Gothic', sans-serif;
+  --mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --radius: 6px;
+  --wrap: 1500px; --gutter: 40px;
+}
+
+* { box-sizing: border-box; }
+html { background: var(--char); }          /* 내용이 짧아도 바닥글 아래가 숯빛으로 이어지게 */
+html, body { overflow-x: clip; }            /* 사진이 화면 끝까지 나가도 가로 스크롤이 생기지 않게 */
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.6 var(--sans);
+  -webkit-font-smoothing: antialiased; letter-spacing: -.01em; }
+::selection { background: var(--lime); color: var(--ink); }
+a { color: var(--accent); }
+.hidden { display: none !important; }
+
+/* ── 머리줄 · 탭: 머리 패널과 같은 숯빛 ───────────────────────────── */
+.top { position: sticky; top: 0; z-index: 10; height: 64px; padding: 0 var(--gutter); background: var(--char); color: var(--on-dark);
+  display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255, 255, 255, .07); }
+.brand { display: flex; align-items: center; gap: 12px; }
+.brand b { font: 700 18px var(--sans); letter-spacing: -.03em; }
+.brand b::after { content: "."; color: var(--lime); }
+.brand .sub { color: var(--on-dark-3); font-size: 12px; }
+.badge { font-size: 12px; color: #A9A89F; border: 1px solid rgba(255, 255, 255, .18); padding: 3px 10px; border-radius: 99px; }
+.tabs { position: sticky; top: 64px; z-index: 9; display: flex; gap: 4px; padding: 0 var(--gutter); overflow-x: auto;
+  background: var(--char); border-bottom: 1px solid rgba(255, 255, 255, .07); scrollbar-width: thin; scrollbar-color: #4A4B46 transparent; }
+.tab { flex: none; white-space: nowrap; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: transparent; cursor: pointer;
+  color: #A3A29A; font: 500 14px var(--sans); padding: 14px 12px 12px; transition: color .15s; }
+.tab:hover { color: #fff; }
+.tab.on { color: #fff; border-bottom-color: var(--lime); }
+.tab:focus-visible { outline: 2px solid var(--lime); outline-offset: -4px; }
+@media (hover: none) { .tabs { scrollbar-width: none; } }
+
+/* ── 머리 패널: 왼쪽 글(화면 절반), 오른쪽 사진 콜라주 ───────────────── */
+main { max-width: var(--wrap); margin: 0 auto; padding: 0 var(--gutter) 64px; }
+.hero { position: relative; isolation: isolate; color: var(--on-dark); padding: 96px 0 88px; margin-bottom: 44px; min-height: 520px; }
+.hero::before { content: ""; position: absolute; z-index: -2; top: 0; bottom: 0; left: 50%; width: 100vw; transform: translateX(-50%);
+  background: var(--char); pointer-events: none; }       /* 숯빛 바탕을 화면 끝까지 (검사기가 이 바탕을 못 봐 대비 오탐을 낸다) */
+.hero > :not(.heroart):not(.wide) { position: relative; max-width: min(50%, 640px); }
+.eyebrow { display: flex; align-items: center; gap: 10px; color: #BEBDB4; font: 500 13px var(--sans); letter-spacing: .02em; }
+.eyebrow::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--lime); }
+.hero h1 { color: var(--on-dark); font: 300 clamp(32px, 3.4vw, 52px)/1.24 var(--sans); letter-spacing: -.035em; margin: 22px 0;
+  word-break: keep-all; text-wrap: balance; }
+.hero p { color: var(--on-dark-2); font-size: 15px; line-height: 1.85; margin: 0 0 32px; word-break: keep-all; text-wrap: pretty; }
+.hero p b { color: var(--on-dark); font-weight: 600; }
+.hero .fine { color: var(--on-dark-3); font-size: 12px; }
+
+/* 사진 콜라주: 큰 사진은 화면 오른쪽 끝까지, 작은 사진은 큰 사진 왼쪽 아래에 숯빛 테두리로 겹친다 */
+.heroart { position: absolute; z-index: -1; top: 56px; bottom: 56px; right: calc(50% - 50vw); width: min(44vw, 740px); pointer-events: none; }
+.heroart::before { content: ""; position: absolute; left: 20%; top: -22px; width: 56px; height: 2px; background: var(--lime); }
+.heroart i { position: absolute; display: block; background: #34352F center / cover no-repeat; }
+.heroart .main { top: 0; right: 0; bottom: 72px; left: 20%; background-image: var(--photo-main); }
+.heroart .inset { left: 0; bottom: 0; width: 40%; aspect-ratio: 4 / 3; background-image: var(--photo-inset);
+  outline: 10px solid var(--char); box-shadow: 0 30px 60px rgba(0, 0, 0, .35); }
+/* 머리 패널 안에 넓은 목록이 뜨면(.wide에 내용이 생기면) 사진은 비켜 준다 */
+.hero:has(> .wide:not(:empty)) { min-height: 0; }
+.hero:has(> .wide:not(:empty)) > .heroart { display: none; }
+
+/* ── 입력 · 버튼: 실행 버튼만 채운 알약 + 연두 화살표, 나머지는 테두리 알약 ── */
+input, textarea, select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line-2); border-radius: 4px; padding: 8px 12px; width: 100%; }
+input:focus, textarea:focus, select:focus { outline: 0; border-color: var(--ink); box-shadow: 0 0 0 3px rgba(85, 112, 15, .16); }
+label { display: block; font-size: 12px; color: var(--muted); }
+button { font: inherit; cursor: pointer; color: var(--ink); background: transparent; border: 1px solid var(--line-2); border-radius: 99px; padding: 8px 18px;
+  transition: background-color .15s, border-color .15s, color .15s; }
+button:hover:not(:disabled) { border-color: var(--ink); }
+button:disabled { opacity: .5; cursor: wait; }
+button.primary { background: var(--char); border-color: var(--char); color: #fff; font-weight: 600; white-space: nowrap; }
+button.primary:hover:not(:disabled) { background: #000; border-color: #000; }
+button.primary.go::after { content: "→"; display: inline-block; margin-left: 8px; color: var(--lime); transition: transform .2s; }
+button.primary.go:hover::after { transform: translateX(3px); }
+.hero input { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .22); color: #fff; color-scheme: dark; border-radius: 99px; padding: 10px 18px; }
+.hero input::placeholder { color: rgba(255, 255, 255, .55); }
+.hero input:focus { border-color: var(--lime); box-shadow: 0 0 0 3px rgba(216, 239, 114, .18); }
+.hero button.primary { background: var(--lime); border-color: var(--lime); color: var(--ink); }
+.hero button.primary:hover:not(:disabled) { background: #E8F7A6; border-color: #E8F7A6; }
+.hero button.primary.go::after { color: var(--ink); }
+.hero button:not(.primary) { color: var(--on-dark); border-color: rgba(255, 255, 255, .25); }
+.hero button:not(.primary):hover:not(:disabled) { border-color: var(--lime); }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row > input, .row > select { flex: 1 1 220px; width: auto; min-width: 0; }      /* 입력칸 옆에 실행 버튼이 같은 줄에 */
+.hero .row { max-width: 640px; }
+
+/* ── 본문: 밝은 바탕에 흰 카드, 얇은 선 ───────────────────────────── */
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px 24px; margin-bottom: 14px;
+  box-shadow: 0 1px 2px rgba(28, 29, 26, .04); }
+.cardhead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; color: var(--ink); font-weight: 700; font-size: 16px; letter-spacing: -.02em; margin-bottom: 12px; }
+.kicker { background: var(--char); color: var(--lime); border-radius: 99px; font: 600 11px var(--sans); padding: 2px 9px; }
+.note { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.7; }
+.pill { display: inline-block; border-radius: 99px; padding: 2px 10px; font-size: 12px; font-weight: 700; background: var(--surface-2); color: var(--muted); }
+.pill.good { background: var(--good-bg); color: var(--good); } .pill.warn { background: var(--warn-bg); color: var(--warn); }
+.pill.bad { background: var(--bad-bg); color: var(--bad); } .pill.info { background: var(--info-bg); color: var(--info); }
+table.data { width: 100%; border-collapse: collapse; font-size: 13px; }
+table.data th { text-align: left; color: var(--ink); font-weight: 700; border-bottom: 1px solid var(--ink); padding: 8px; background: var(--surface); }
+table.data td { padding: 8px; border-bottom: 1px solid var(--line); }
+table.data td.num, table.data th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.data tr:hover td { background: #F6F8EC; }
+
+/* ── 바닥글: 이름 + 한계·면책 한 줄 + 출처 ─────────────────────────── */
+.foot { background: var(--char); color: #9C9B93; font-size: 12px; line-height: 1.8; }
+.foot .in { max-width: var(--wrap); margin: 0 auto; padding: 36px var(--gutter) 40px; display: flex; flex-wrap: wrap; gap: 20px 48px; justify-content: space-between; }
+.foot b { color: var(--on-dark); font-size: 15px; letter-spacing: -.02em; }
+.foot b::after { content: "."; color: var(--lime); }
+.foot p { margin: 4px 0 0; }
+
+/* ── 움직임: 처음 뜰 때만, 짧게. 움직임 줄이기 설정이면 없음 ─────────── */
+@media (prefers-reduced-motion: no-preference) {
+  .hero > .eyebrow, .hero > h1, .hero > p, .hero > .row { animation: rise .6s cubic-bezier(.2, .7, .2, 1) both; }
+  .hero > h1 { animation-delay: .05s; } .hero > p { animation-delay: .1s; } .hero > .row { animation-delay: .15s; }
+  .heroart .main { animation: reveal .9s cubic-bezier(.2, .7, .2, 1) both; }
+  .heroart .inset { animation: rise .8s .25s cubic-bezier(.2, .7, .2, 1) both; }
+}
+@keyframes rise { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@keyframes reveal { from { opacity: 0; clip-path: inset(0 0 0 14%); } to { opacity: 1; clip-path: inset(0); } }
+
+/* ── 좁은 화면: 사진은 빼고 글·입력만 ───────────────────────────────── */
+@media (max-width: 1000px) {
+  :root { --gutter: 16px; }
+  .top { height: 56px; } .brand .sub { display: none; }
+  .tabs { top: 56px; }
+  main { padding-bottom: 40px; }
+  .hero { padding: 48px 0 40px; margin-bottom: 28px; min-height: 0; }
+  .hero > :not(.heroart):not(.wide) { max-width: none; }
+  .hero h1 { font-size: clamp(28px, 7vw, 36px); margin: 16px 0; }
+  .hero p { font-size: 14px; margin-bottom: 24px; }
+  .heroart { display: none; }
+}

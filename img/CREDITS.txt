@@ -1,0 +1,4 @@
+머리 사진 출처: Unsplash (https://unsplash.com/license — 무료, 상업적 이용 가능, 출처 표시 의무 없음).
+cb-review 사이트에 쓰려고 2026-12-08에 받아 둔 사진을 다시 씀 (새로 받지 않음).
+hero-main.jpg  = https://images.unsplash.com/photo-1727816067209-12e058885be8  (cb-review funds-main.jpg)
+hero-inset.jpg = https://images.unsplash.com/photo-1649003515353-c58a239cf662  (cb-review screen-main.jpg, 폭 700으로 줄임)
