@@ -70,7 +70,12 @@
   }
 
   // ---- 상태 ----
-  let M = null, P = null, R = null, S = null, rb = NaN, sel = null, page = 0, busy = false, timer = 0;
+  let M = null, P = null, R = null, S = null, rb = NaN, rbStale = false, sel = null, page = 0, busy = false, timer = 0, raf = 0;
+  let cur = null;        // 지금 결과 (그래프용 점과 요약)
+  let last = null;       // 마지막으로 다 그린 결과 — 다음에 값을 바꾸기 시작하면 이것이 '바꾸기 전'이 된다
+  let base = null;       // 견줄 결과: 바꾸기 전, 또는 고정한 기준
+  let pin = false, lastChange = 0;
+  const zoomKey = {};
   const charts = {};
   const chart = id => typeof echarts === 'undefined' ? null : (charts[id] || (charts[id] = echarts.init($(id))));
   const AX = () => ({ axisLine: { lineStyle: { color: css('--line-2') } }, axisTick: { show: false },
@@ -78,18 +83,75 @@
   const TIP = () => ({ backgroundColor: '#fff', borderColor: css('--line-2'), borderWidth: 1, padding: [8, 10],
                        textStyle: { color: css('--ink'), fontSize: 12 }, extraCssText: 'box-shadow:0 4px 14px rgba(0,0,0,.08);border-radius:6px' });
   const TIME = { year: '{yyyy}', month: '{M}월', day: '{M}/{d}', hour: '{HH}:{mm}', minute: '{HH}:{mm}' };
+  const GHOST = '#8E8F88';
+  // 보던 기간(확대 범위)을 기억했다가, 같은 기간이면 다시 그릴 때 그대로 둔다
+  const keepZoom = (id, c, key, dflt) => {
+    let z = dflt;
+    if (zoomKey[id] === key) { const o = c.getOption(), d = o && o.dataZoom && o.dataZoom[0]; if (d && Number.isFinite(d.start)) z = [d.start, d.end]; }
+    zoomKey[id] = key;
+    return z;
+  };
 
-  function changed() { store(); clearTimeout(timer); timer = setTimeout(render, 90); }
+  // ---- 바꾸기 전과 견주기 ----
+  const NAME = { k: '기준가 폭 k', N: '큰 추세', dir: '방향', minRange: '변동폭 하한', hold: '최대 보유', sl: '손절', tp: '익절', lev: '레버리지',
+                 ratio: '증거금', fee: '수수료', slip: '미끄러짐', funding: '펀딩비', capital: '시작 자금' };
+  const DIR = { both: '롱·숏', long: '롱만', short: '숏만' };
+  const periodText = v => v.period === 'custom' ? v.from + ' ~ ' + (v.to || '오늘') : (document.querySelector('.seg[data-id=period] button[data-v="' + v.period + '"]') || {}).textContent || v.period;
+  const valText = (k, x) => k in SL ? SL[k](+x) : k === 'N' ? (x ? x + '일' : '없음') : k === 'dir' ? DIR[x] : k === 'funding' ? (x ? '반영' : '안 함') : nf(x);
+  function diff(a, b) {
+    const out = [];
+    if (periodText(a) !== periodText(b)) out.push('기간 ' + periodText(a) + ' → ' + periodText(b));
+    for (const k in NAME) if (a[k] !== b[k]) out.push(NAME[k] + ' ' + valText(k, a[k]) + ' → ' + valText(k, b[k]));
+    return out;
+  }
+  const cmpBase = () => base && !base.none && diff(base.V, V).length ? base : null;
 
-  function render() {
-    if (!M) return;
+  function compute() {
     P = params();
     R = E.run(M, P, { alt: true });
     S = E.summarize(R.trades, P);
+    const v = { V: Object.assign({}, V), none: !S };
+    if (S) {
+      const cap = V.capital, x0 = R.first * DAY, x1 = (R.last + 1) * DAY;
+      v.eq = [[x0, cap]]; v.dd = [[x0, 0]];
+      R.trades.forEach((t, i) => { v.eq.push([t.exitT, cap * S.eq[i]]); v.dd.push([t.exitT, S.dd[i] * 100]); });
+      v.eq.push([x1, cap * S.mult]); v.dd.push([x1, S.dd[S.n - 1] * 100]);
+      v.x1 = x1; v.final = cap * S.mult; v.n = S.n; v.mean = S.mean; v.mdd = S.mdd; v.liq = S.why.liq || 0; v.rb = NaN;
+      v.years = new Map(S.years.map(Y => [Y.y, Y.e0 > 0 ? Y.e1 / Y.e0 - 1 : NaN]));
+    }
+    cur = v;
+  }
+
+  // 값을 바꾸면: 숫자와 자산 그래프는 바로, 나머지 그래프·표는 손을 멈춘 뒤에
+  function changed() {
+    const now = Date.now();
+    if (!pin && last && now - lastChange > 1500) base = last;   // 바꾸기 시작하기 직전 결과를 남겨 둔다
+    lastChange = now;
+    store();
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; quick(); });
+    clearTimeout(timer);
+    timer = setTimeout(render, 280);
+  }
+
+  function quick() {
+    if (!M) return;
+    compute();
+    rbStale = true;
+    heroResult(); kpis(); drawEquity();
+  }
+
+  function render() {
+    if (!M) return;
+    if (raf) { cancelAnimationFrame(raf); raf = 0; }   // 늦게 온 빠른 그리기가 다 그린 화면을 덮지 않게
+    clearTimeout(timer);
+    compute();
     rb = S && S.n > 1 ? E.randomBeat(R.trades, 2000, 20261211) : NaN;
+    rbStale = false;
+    cur.rb = rb;
     page = 0;
     if (sel === null || R.first === null || sel < R.first || sel > R.last) sel = R.trades.length ? R.trades[R.trades.length - 1].D : R.last;
-    heroResult(); infoCard(); todayCard(); kpis(); drawEquity(); yearsTable(); monthsTable(); drawPrice(); drawDay(); tradesTable();
+    heroResult(); kpis(); drawEquity(); infoNote(); todayCard(); drawPrice(); drawDay(); drawYears(); yearsTable(); monthsTable(); tradesTable();
+    last = cur;
     setTimeout(sweepGrid, 0);
   }
 
@@ -100,18 +162,19 @@
       : '고른 기간에는 끝난 거래가 없습니다.';
   }
 
-  function infoCard() {
+  function infoNote() {
     const c = R.cnt;
     if (R.first === null) {
       $('info').innerHTML = V.period === 'paper' && Date.now() < (PAPER + 1) * DAY
-        ? `<p>가상 매매 기록은 ${ds(PAPER)} 오전 9시에 시작해 아직 계산할 날이 없습니다.</p>`
-        : '<p>고른 기간에 시세 자료가 없습니다. 기간을 다시 골라 주세요.</p>';
+        ? `가상 매매 기록은 ${ds(PAPER)} 오전 9시에 시작해 아직 계산할 날이 없습니다.`
+        : '고른 기간에 시세 자료가 없습니다. 기간을 다시 골라 주세요.';
       return;
     }
     const price = R.last < E.SWITCH ? '현물 (펀딩 없음)' : R.first < E.SWITCH ? '2019-09-30까지 현물(펀딩 없음), 그 뒤 선물' : '선물 BTCUSDT 무기한';
-    $('info').innerHTML = `<p><b>기간</b> ${ds(R.first)} ~ ${ds(R.last)} · ${nf(c.days)}일 (하루는 한국 오전 9시부터) · <b>가격</b> ${price}</p>
-      <p class="sub">거래한 날 ${nf(c.trade)} · 기준가에 안 닿은 날 ${nf(c.noTouch)} · 같은 15분에 양쪽 다 닿아 쉰 날 ${nf(c.both)}` +
-      (c.filtered ? ` · 조건으로 쉰 날 ${nf(c.filtered)}` : '') + (c.noData ? ` · 자료가 모자라 쉰 날 ${nf(c.noData)}` : '') + '</p>';
+    $('info').innerHTML = `<b>기간</b> ${ds(R.first)} ~ ${ds(R.last)} · ${nf(c.days)}일 (하루는 한국 오전 9시부터) · <b>가격</b> ${price}<br>
+      거래한 날 ${nf(c.trade)} · 기준가에 안 닿은 날 ${nf(c.noTouch)} · 같은 15분에 양쪽 다 닿아 쉰 날 ${nf(c.both)}` +
+      (c.filtered ? ` · 조건으로 쉰 날 ${nf(c.filtered)}` : '') + (c.noData ? ` · 자료가 모자라 쉰 날 ${nf(c.noData)}` : '') +
+      '<br>거래가 끝날 때마다 자산이 바뀝니다. 비율 눈금에서는 같은 높이가 같은 비율의 변화입니다. 그래프를 끌면 옆으로 움직이고 Ctrl+휠로 확대합니다.';
   }
 
   function sidesText(x) {
@@ -134,54 +197,118 @@
       (x.allowUp !== undefined ? ` · ${sidesText(x)}` : '') + `</p><p>${state}</p>`;
   }
 
-  const kpi = (k, v, unit, s, cls = '') => `<div class="kpi ${cls}"><div class="k">${k}</div><div class="v">${v}${unit ? `<small>${unit}</small>` : ''}</div><div class="s">${s}</div></div>`;
+  const kpi = o => `<div class="kpi ${o.cls || ''}"${o.title ? ' title="' + esc(o.title) + '"' : ''}><div class="k">${o.k}</div>` +
+    `<div class="v${(o.v + (o.unit || '')).length > 9 ? ' long' : ''}">${o.v}${o.unit ? '<small>' + o.unit + '</small>' : ''}</div><div class="s">${o.s || ''}</div>${o.d || ''}</div>`;
   function kpis() {
     if (!S) {
       const paper = V.period === 'paper';
-      $('kpis').innerHTML = kpi('거래', '0', '건', paper && Date.now() < PAPER * DAY
+      $('kpis').innerHTML = kpi({ k: '거래', v: '0', unit: '건', cls: 'wide', s: paper && Date.now() < PAPER * DAY
         ? `가상 매매 기록은 ${ds(PAPER)} 오전 9시에 시작합니다. 첫 결과는 ${ds(PAPER + 1)} 오전 9시 뒤에 나옵니다.`
         : paper ? '가상 매매 기록 기간에 아직 끝난 거래가 없습니다. 거래는 들어간 다음 날 오전 9시에 끝납니다.'
-        : '이 기간·설정으로는 끝난 거래가 없습니다.', 'wide');
+        : '이 기간·설정으로는 끝난 거래가 없습니다.' });
       return;
     }
-    const cap = V.capital, why = Object.keys(S.why).map(k => WHY[k] + ' ' + nf(S.why[k])).join(' · ');
+    const cap = V.capital, b = cmpBase(), W = pin ? '기준' : '전';
+    // 바꾸기 전과의 차이: 좋아졌으면 초록, 나빠졌으면 빨강 (better: 1 = 클수록 좋음, -1 = 작을수록 좋음, 0 = 좋고 나쁨 없음)
+    const dl = (now, was, show, gap, better) => {
+      if (!b || !Number.isFinite(now) || !Number.isFinite(was)) return '<div class="d"></div>';
+      if (show(now) === show(was)) return `<div class="d same">${W}과 같음</div>`;
+      const up = now > was, cls = !better ? 'same' : up === (better > 0) ? 'good' : 'bad';
+      return `<div class="d ${cls}" title="${W} ${show(was)}">${up ? '▲' : '▼'} ${gap(Math.abs(now - was))}<span>${W} ${show(was)}</span></div>`;
+    };
+    const cnt = x => nf(x) + '건', times = x => nf(x) + '회', pts = d => x => (x * 100).toFixed(d) + '%p', rnd = x => Math.round(x * 100) + '%';
+    const others = Object.keys(S.why).filter(k => k !== 'day' && k !== 'liq').map(k => WHY[k] + ' ' + nf(S.why[k])).join(' · ');
+    const whyAll = Object.keys(S.why).map(k => WHY[k] + ' ' + nf(S.why[k])).join(' · ');
     $('kpis').innerHTML = [
-      kpi('최종 자산', nf(cap * S.mult), 'USDT', `시작 ${nf(cap)} → ×${S.mult.toFixed(2)}` + (S.ruined ? ' · 중간에 자산이 0이 됨' : ''), S.mult >= 1 ? 'good' : 'bad'),
-      kpi('거래', nf(S.n), '건', `이긴 거래 ${pc(S.win, 0, false)} · 이길 때 평균 ${pc(S.avgWin)} · 질 때 ${pc(S.avgLoss)}`),
-      kpi('거래당 순수익', pc(S.mean, 3), '', `수수료·펀딩비 뺀 값, 레버리지 전 · t ${Number.isFinite(S.t) ? S.t.toFixed(2) : '-'} (2를 넘으면 운으로 보기 어려움)`, S.mean > 0 ? 'good' : 'bad'),
-      kpi('최대 낙폭', pc(S.mdd, 1), '', '가장 높았던 자산에서 가장 크게 빠진 비율'),
-      kpi('방향만 무작위로 하면', Number.isFinite(rb) ? Math.round(rb * 100) + '%' : '-', '', '같은 날·같은 시각에 방향만 무작위로 2,000번 해 본 것보다 나은 비율'),
-      kpi('강제청산', nf(S.why.liq || 0), '회', '나온 까닭: ' + why, S.why.liq ? 'bad' : ''),
+      kpi({ k: '최종 자산', v: nf(cap * S.mult), unit: 'USDT', cls: 'main' + (S.mult < 1 ? ' lose' : ''),
+            s: `시작 ${nf(cap)} · ×${S.mult.toFixed(2)}` + (S.ruined ? ' · 자산 0' : ''), d: dl(cur.final, b && b.final, x => nf(x), x => nf(x), 1),
+            title: `시작 ${nf(cap)} USDT가 ${S.mult.toFixed(2)}배` + (S.ruined ? ' · 중간에 자산이 0이 됨' : '') }),
+      kpi({ k: '거래', v: nf(S.n), unit: '건', s: `이긴 거래 ${pc(S.win, 0, false)}`, d: dl(cur.n, b && b.n, cnt, cnt, 0),
+            title: `이긴 거래 ${pc(S.win, 0, false)} · 이길 때 평균 ${pc(S.avgWin)} · 질 때 평균 ${pc(S.avgLoss)}` }),
+      kpi({ k: '거래당 순수익', v: pc(S.mean, 3), cls: S.mean > 0 ? 'good' : 'bad', s: 't ' + (Number.isFinite(S.t) ? S.t.toFixed(2) : '-') + ' (2 넘으면 운 아님)',
+            d: dl(cur.mean, b && b.mean, x => pc(x, 3), pts(3), 1), title: '수수료·펀딩비를 뺀 값의 평균, 레버리지 전. t값이 2를 넘으면 운으로 보기 어렵습니다' }),
+      kpi({ k: '최대 낙폭', v: pc(S.mdd, 1), s: '고점에서 가장 크게 빠진 폭', d: dl(cur.mdd, b && b.mdd, x => pc(x, 1), pts(1), 1),
+            title: '가장 높았던 자산에서 가장 크게 빠진 비율' }),
+      kpi({ k: '무작위 방향 대비', v: Number.isFinite(rb) ? rnd(rb) : '-', cls: rbStale ? 'stale' : '', s: '무작위 2,000번보다 나은 비율',
+            d: rbStale ? '<div class="d"></div>' : dl(cur.rb, b && b.rb, rnd, pts(0), 1), title: '같은 날·같은 시각에 방향만 무작위로 2,000번 해 본 것보다 거래당 순수익이 나았던 비율' }),
+      kpi({ k: '강제청산', v: nf(S.why.liq || 0), unit: '회', cls: S.why.liq ? 'bad' : '', s: others || '모두 다음 날 9시에 나옴',
+            d: dl(cur.liq, b && b.liq, times, times, -1), title: '나온 까닭: ' + whyAll }),
     ].join('');
   }
 
   function drawEquity() {
-    const c = chart('eq');
+    const c = chart('eq'), b = cmpBase();
+    $('pin').textContent = pin ? '고정 풀기' : '지금을 기준으로 고정';
+    $('pin').classList.toggle('on', pin);
+    $('cmp').innerHTML = b
+      ? `<i class="sw"></i>지금 <i class="sw was"></i>${pin ? '고정한 기준' : '바꾸기 전'} · <b>${diff(b.V, V).map(esc).join(' · ')}</b>`
+      : pin ? '지금 결과를 기준으로 고정했습니다. 값을 바꾸면 기준이 점선으로 남습니다.' : '값을 바꾸면 바꾸기 전 결과가 점선으로 남아 차이가 보입니다.';
     if (!c) return;
     if (!S) { c.clear(); return; }
-    const cap = V.capital, x0 = R.first * DAY, x1 = (R.last + 1) * DAY;
-    const eq = [[x0, cap]], dd = [[x0, 0]];
-    R.trades.forEach((t, i) => { eq.push([t.exitT, cap * S.eq[i]]); dd.push([t.exitT, S.dd[i] * 100]); });
-    eq.push([x1, cap * S.mult]);
-    dd.push([x1, S.dd[S.n - 1] * 100]);
-    const log = V.log && !S.ruined, lab = { color: css('--muted'), fontSize: 11 };
+    const x0 = R.first * DAY, x1 = cur.x1, wide = innerWidth >= 600;
+    const log = V.log && !S.ruined && !(b && b.eq.some(p => !(p[1] > 0))), lab = { color: css('--muted'), fontSize: 11 };
+    const z = keepZoom('eq', c, R.first + ':' + R.last, [0, 100]);
+    // 비율 눈금은 자료의 위아래에 조금만 여유를 둬서 그래프가 칸을 꽉 채우게
+    let lo = Infinity, hi = 0;
+    for (const p of cur.eq) { if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }
+    if (b) for (const p of b.eq) { if (p[1] < lo) lo = p[1]; if (p[1] > hi) hi = p[1]; }
+    const W = pin ? '기준' : '전';
+    const tag = (name, pt, text, color, bold) => ({ name, type: 'scatter', data: [pt], symbolSize: 6, silent: true, z: 6, itemStyle: { color },
+      label: { show: wide, position: 'right', distance: 6, formatter: text, color, fontSize: 11, fontWeight: bold ? 700 : 400 }, labelLayout: { moveOverlap: 'shiftY' } });
+    const series = [
+      { name: '지금', type: 'line', step: 'end', data: cur.eq, showSymbol: false, z: 4, lineStyle: { color: css('--ink'), width: 1.8 }, areaStyle: log ? null : { color: 'rgba(34,35,32,.06)' } },
+      { name: '지금 낙폭', type: 'line', step: 'end', xAxisIndex: 1, yAxisIndex: 1, data: cur.dd, showSymbol: false, z: 4, lineStyle: { color: css('--bad'), width: 1 }, areaStyle: { color: 'rgba(192,57,43,.14)' } },
+      tag('지금 끝', [x1, cur.final], '지금 ' + nf(cur.final), css('--ink'), true),
+    ];
+    if (b) {
+      series.push({ name: W, type: 'line', step: 'end', data: b.eq, showSymbol: false, z: 3, lineStyle: { color: GHOST, width: 1.4, type: [5, 4] } });
+      series.push({ name: W + ' 낙폭', type: 'line', step: 'end', xAxisIndex: 1, yAxisIndex: 1, data: b.dd, showSymbol: false, z: 3, lineStyle: { color: GHOST, width: 1, type: [5, 4] } });
+      if (b.x1 >= x0 && b.x1 <= x1) series.push(tag(W + ' 끝', [b.x1, b.final], W + ' ' + nf(b.final), css('--muted'), false));
+    }
     c.setOption({
       animation: false,
-      grid: [{ left: 66, right: 16, top: 12, bottom: '33%' }, { left: 66, right: 16, top: '72%', bottom: 26 }],
+      grid: [{ left: 66, right: wide ? 98 : 16, top: 12, bottom: '33%' }, { left: 66, right: wide ? 98 : 16, top: '72%', bottom: 26 }],
       tooltip: Object.assign(TIP(), { trigger: 'axis', axisPointer: { type: 'line', lineStyle: { color: css('--line-2') } },
         formatter: ps => {
-          const e = ps.find(p => p.seriesIndex === 0), d = ps.find(p => p.seriesIndex === 1);
-          return ymd(ps[0].value[0]) + (e ? '<br>자산 ' + nf(e.value[1]) + ' USDT' : '') + (d ? '<br>고점 대비 ' + d.value[1].toFixed(1) + '%' : '');
+          const g = n => ps.find(p => p.seriesName === n), e = g('지금'), d = g('지금 낙폭'), e0 = g(W), d0 = g(W + ' 낙폭');
+          if (!e && !e0) return '';
+          return ymd((e || e0).value[0]) + (e ? '<br>지금 자산 ' + nf(e.value[1]) + ' USDT' + (d ? ' · 고점 대비 ' + d.value[1].toFixed(1) + '%' : '') : '') +
+            (e0 ? '<br>' + W + ' 자산 ' + nf(e0.value[1]) + ' USDT' + (d0 ? ' · 고점 대비 ' + d0.value[1].toFixed(1) + '%' : '') : '');
         } }),
       axisPointer: { link: [{ xAxisIndex: 'all' }] },
+      dataZoom: [{ type: 'inside', xAxisIndex: [0, 1], start: z[0], end: z[1], zoomOnMouseWheel: 'ctrl', filterMode: 'none' }],
       xAxis: [Object.assign(AX(), { type: 'time', gridIndex: 0, min: x0, max: x1, axisLabel: { show: false }, splitLine: { show: false } }),
               Object.assign(AX(), { type: 'time', gridIndex: 1, min: x0, max: x1, splitLine: { show: false }, axisLabel: Object.assign({ formatter: TIME, hideOverlap: true }, lab) })],
-      yAxis: [Object.assign(AX(), { type: log ? 'log' : 'value', logBase: 10, gridIndex: 0, scale: !log, axisLabel: Object.assign({ formatter: v => nf(v) }, lab) }),
+      yAxis: [Object.assign(AX(), log ? { type: 'log', logBase: 10, min: lo / 1.12, max: hi * 1.12 } : { type: 'value', scale: true },
+                            { gridIndex: 0, axisLabel: Object.assign({ formatter: v => nf(v), showMinLabel: !log, showMaxLabel: !log }, lab) }),
               Object.assign(AX(), { type: 'value', gridIndex: 1, max: 0, splitNumber: 2, axisLabel: Object.assign({ formatter: v => v + '%' }, lab) })],
-      series: [
-        { type: 'line', step: 'end', data: eq, showSymbol: false, lineStyle: { color: css('--ink'), width: 1.6 }, areaStyle: log ? null : { color: 'rgba(34,35,32,.06)' } },
-        { type: 'line', step: 'end', xAxisIndex: 1, yAxisIndex: 1, data: dd, showSymbol: false, lineStyle: { color: css('--bad'), width: 1 }, areaStyle: { color: 'rgba(192,57,43,.14)' } },
-      ],
+      series,
+    }, true);
+  }
+
+  function drawYears() {
+    const c = chart('ybar');
+    if (!c) return;
+    if (!S) { c.clear(); return; }
+    const b = cmpBase(), W = pin ? '기준' : '전', lab = { color: css('--muted'), fontSize: 11 };
+    const ys = S.years.map(Y => String(Y.y)), pct = v => (v > 0 ? '+' : '') + v.toFixed(0) + '%';
+    const now = S.years.map(Y => {
+      const v = Y.e0 > 0 ? (Y.e1 / Y.e0 - 1) * 100 : null;
+      return { value: v, itemStyle: { color: v >= 0 ? css('--good') : css('--bad') }, label: { position: v >= 0 ? 'top' : 'bottom' } };
+    });
+    const series = [{ name: '지금', type: 'bar', data: now, barMaxWidth: 48, z: 2,
+                      label: { show: true, formatter: p => p.value === null ? '' : pct(p.value), color: css('--ink'), fontSize: 11 } }];
+    if (b) series.push({ name: W, type: 'bar', barGap: '-100%', barMaxWidth: 48, z: 3,
+                         data: S.years.map(Y => { const v = b.years.get(Y.y); return Number.isFinite(v) ? v * 100 : null; }),
+                         itemStyle: { color: 'rgba(0,0,0,0)', borderColor: GHOST, borderWidth: 1.4, borderType: [4, 3] } });
+    c.setOption({
+      animation: false,
+      grid: { left: 66, right: 16, top: 26, bottom: 26 },
+      tooltip: Object.assign(TIP(), { trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: 'rgba(34,35,32,.05)' } },
+        formatter: ps => ps[0].axisValue + '년 자산 변화' + ps.filter(p => p.value !== null && p.value !== undefined).map(p => '<br>' + p.seriesName + ' ' + pct(p.value)).join('') }),
+      xAxis: Object.assign(AX(), { type: 'category', data: ys, axisLabel: lab, splitLine: { show: false } }),
+      yAxis: Object.assign(AX(), { type: 'value', axisLabel: Object.assign({ formatter: v => v + '%' }, lab) }),
+      series,
     }, true);
   }
 
@@ -216,7 +343,7 @@
     for (let D = R.first; D <= R.last; D++) { cats.push(ds(D)); k.push(E.daily(M, D) || ['-', '-', '-', '-']); }
     const ent = R.trades.map(t => ({ value: [t.D - R.first, t.entry], t, symbol: t.side === 1 ? 'triangle' : DOWN,
                                      itemStyle: { color: t.pnl > 0 ? css('--good') : css('--bad') } }));
-    const z = Math.max(0, 100 - 100 * 150 / Math.max(150, cats.length)), lab = { color: css('--muted'), fontSize: 11 };
+    const z = keepZoom('price', c, R.first + ':' + R.last, [Math.max(0, 100 - 100 * 150 / Math.max(150, cats.length)), 100]), lab = { color: css('--muted'), fontSize: 11 };
     c.setOption({
       animation: false,
       grid: { left: 66, right: 16, top: 16, bottom: 66 },
@@ -231,8 +358,8 @@
       xAxis: Object.assign(AX(), { type: 'category', data: cats, boundaryGap: true, splitLine: { show: false },
                                    axisLabel: Object.assign({ formatter: s => s.slice(2).replace(/-/g, '.'), hideOverlap: true }, lab) }),
       yAxis: Object.assign(AX(), { type: 'value', scale: true, axisLabel: Object.assign({ formatter: v => nf(v) }, lab) }),
-      dataZoom: [{ type: 'inside', start: z, end: 100 },
-                 { type: 'slider', height: 20, bottom: 16, start: z, end: 100, borderColor: css('--line'), fillerColor: 'rgba(34,35,32,.08)',
+      dataZoom: [{ type: 'inside', start: z[0], end: z[1], zoomOnMouseWheel: 'ctrl' },
+                 { type: 'slider', height: 20, bottom: 16, start: z[0], end: z[1], borderColor: css('--line'), fillerColor: 'rgba(34,35,32,.08)',
                    handleStyle: { color: css('--char') }, moveHandleStyle: { color: css('--line-2') }, textStyle: { color: css('--muted') },
                    labelFormatter: i => cats[i] || '' }],
       series: [
@@ -378,14 +505,18 @@
       M = E.market(D.spot ? E.prep(D.spot, 'spot') : null, E.prep(D.fut, 'fut'));
       const inf = D.info, end = Math.min(Date.now(), inf.futTo + BAR);   // 진행 중인 봉은 지금 시각까지
       $('badge').textContent = '시세 ' + kt(end) + '까지';
-      $('hero-data').textContent = `시세: 선물 15분봉 2019-09-08 ~ ${ymd(end)} ${kt(end, false)}` +
-        (D.spot ? ' · 현물 2017-08-17 ~ 2019-10-01' : ' · 현물 자료를 받지 못해 2019-09 이전은 계산하지 않습니다') +
-        (inf.stored ? ' · 이 브라우저에 저장해 두고 다음에는 새 봉만 받습니다' : ' · 이 브라우저는 저장을 막아 열 때마다 다시 받습니다') +
-        (inf.error ? ` · 시세를 다 받지 못해 받은 데까지로 계산했습니다 (${inf.error}). '최신 시세로 다시 계산'을 누르면 이어서 받습니다` : '');
+      $('data-line').textContent = `지금 받은 시세: 선물 2019-09-08 ~ ${ymd(end)} ${kt(end, false)}` +
+        (D.spot ? ', 현물 2017-08-17 ~ 2019-10-01.' : '.') +
+        (inf.stored ? ' 이 브라우저에 저장해 두고 다음에는 새 봉만 받습니다.' : ' 이 브라우저는 저장을 막아 열 때마다 다시 받습니다.');
+      const warn = (D.spot ? '' : '현물 자료를 받지 못해 2019-09 이전은 계산하지 않습니다. ') +
+        (inf.error ? `시세를 다 받지 못해 받은 데까지로 계산했습니다 (${inf.error}). ` : '');
+      $('notice').hidden = !warn;
+      if (warn) $('notice').innerHTML = `<p class="err">${esc(warn)}'최신 시세로 다시 계산'을 누르면 이어서 받습니다.</p>`;
       render();
     } catch (e) {
       $('badge').textContent = '시세 없음';
-      $('info').innerHTML = `<p class="err">바이낸스 시세를 받지 못했습니다 (${esc(e && e.message ? e.message : e)}). 인터넷 연결을 확인하고 '최신 시세로 다시 계산'을 눌러 주세요.</p>`;
+      $('notice').hidden = false;
+      $('notice').innerHTML = `<p class="err">바이낸스 시세를 받지 못했습니다 (${esc(e && e.message ? e.message : e)}). 인터넷 연결을 확인하고 '최신 시세로 다시 계산'을 눌러 주세요.</p>`;
     } finally {
       loading(false);
       busy = false;
@@ -405,6 +536,11 @@
   }));
   $('funding').addEventListener('change', () => { V.funding = $('funding').checked; changed(); });
   $('logscale').addEventListener('change', () => { V.log = $('logscale').checked; store(); drawEquity(); });
+  $('pin').addEventListener('click', () => {
+    pin = !pin;
+    base = pin ? last : null;   // 고정: 지금 결과와 계속 견준다. 풀기: 다음에 바꿀 때부터 다시 '바꾸기 전'
+    if (M) { kpis(); drawEquity(); drawYears(); }
+  });
   $('capital').addEventListener('input', () => { const v = +$('capital').value; if (v > 0) { V.capital = v; changed(); } });
   $('from').addEventListener('change', () => { V.from = $('from').value || '2018-04-01'; changed(); });
   $('to').addEventListener('change', () => { V.to = $('to').value; changed(); });
@@ -443,6 +579,7 @@
     });
   }, { passive: true });
 
+  $('more').open = ['minRange', 'ratio', 'fee', 'slip', 'funding'].some(k => V[k] !== RULE[k]) || V.capital !== DEF.capital;
   if (typeof echarts === 'undefined') $('eq').innerHTML = '<p class="empty">그래프 도구를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요. 숫자와 표는 그대로 계산합니다.</p>';
   syncUI();
   boot();
