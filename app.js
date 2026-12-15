@@ -614,14 +614,16 @@
   function spyNow() {
     const line = headBottom() + 24;
     let on = tabs[0];
-    secs.forEach((x, i) => { if (x && x.getBoundingClientRect().top <= line) on = tabs[i]; });
+    let top = -Infinity;   // 탭 줄 아래에 머리가 올라온 칸 가운데 가장 아래 것 (좁은 화면에서는 칸 순서가 탭 순서와 다를 수 있음)
+    secs.forEach((x, i) => { if (!x) return; const t = x.getBoundingClientRect().top; if (t <= line && t > top) { top = t; on = tabs[i]; } });
     if (scrollY > 0 && innerHeight + scrollY >= document.documentElement.scrollHeight - 2) on = tabs[tabs.length - 1];
     mark(on);
   }
   tabs.forEach((a, i) => a.addEventListener('click', e => {
     if (!secs[i]) return;
     e.preventDefault();
-    scrollTo(0, i ? Math.max(0, Math.round(secs[i].getBoundingClientRect().top + scrollY - headBottom() - 12)) : 0);
+    const y = Math.max(0, Math.round(secs[i].getBoundingClientRect().top + scrollY - headBottom() - 12));
+    scrollTo(0, !i && y < innerHeight * .5 ? 0 : y);   // 첫 탭: 넓은 화면은 맨 위로, 설정이 먼저 나오는 좁은 화면은 그 칸으로
     mark(a);
     nav.scrollLeft = Math.max(0, a.offsetLeft - nav.clientWidth / 2 + a.offsetWidth / 2);
     try { history.replaceState(null, '', a.getAttribute('href')); } catch (err) { /* 파일로 열었을 때 막히면 넘어감 */ }
