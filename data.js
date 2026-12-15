@@ -1,10 +1,10 @@
 /* 바이낸스 공개 시세를 받아 이 브라우저에 저장해 둔다 (IndexedDB). API 키·로그인·서버 없음.
- * 처음 열 때 15분봉 약 33만 개(현물 2017-08 ~ 2019-10, 선물 2019-09 ~ 지금)를 받고, 그다음부터는 새로 나온 봉만 받는다.
+ * 처음 열 때 15분봉(시가·고가·저가·종가·거래량) 약 33만 개(현물 2017-08 ~ 2019-10, 선물 2019-09 ~ 지금)를 받고, 그다음부터는 새로 나온 봉만 받는다.
  * 받다가 끊기면 받은 데까지 저장해 두고 다음에 이어서 받는다.
  */
 (function (root) {
   'use strict';
-  const DAY = 86400000, BAR = 900000, CHUNK = 1000, VER = 1;
+  const DAY = 86400000, BAR = 900000, CHUNK = 1000, VER = 2;   // 2: 거래량(v)도 저장
   const SRC = {
     spot: { url: 'https://api.binance.com/api/v3/klines', from: Date.UTC(2017, 7, 17), to: Date.UTC(2019, 9, 2) },
     fut: { url: 'https://fapi.binance.com/fapi/v1/klines', from: Date.UTC(2019, 8, 8), to: 0 },
@@ -88,11 +88,11 @@
     const s = SRC[key], t0 = Math.floor(s.from / DAY) * DAY;
     const end = s.to || (Math.floor(now / BAR) + 1) * BAR;   // 이 시각 전에 시작한 봉까지
     const n = Math.round((end - t0) / BAR);
-    const p = { key, url: s.url, fixed: !!s.to, t0, end, n, have: 0, o: blank(n), h: blank(n), l: blank(n), c: blank(n) };
+    const p = { key, url: s.url, fixed: !!s.to, t0, end, n, have: 0, o: blank(n), h: blank(n), l: blank(n), c: blank(n), v: new Float32Array(n) };
     const old = await get(db, key);
-    if (old && old.v === VER && old.t0 === t0 && old.n > 0) {
+    if (old && old.ver === VER && old.t0 === t0 && old.n > 0) {
       const m = Math.min(old.n, n);
-      p.o.set(old.o.subarray(0, m)); p.h.set(old.h.subarray(0, m)); p.l.set(old.l.subarray(0, m)); p.c.set(old.c.subarray(0, m));
+      p.o.set(old.o.subarray(0, m)); p.h.set(old.h.subarray(0, m)); p.l.set(old.l.subarray(0, m)); p.c.set(old.c.subarray(0, m)); p.v.set(old.v.subarray(0, m));
       p.have = m;
     }
     p.starts = [];
@@ -108,15 +108,15 @@
     let closed = p.fixed ? p.n : Math.min(p.n, Math.floor((now - 5000 - p.t0) / BAR));
     while (closed > 0 && isNaN(p.c[closed - 1])) closed--;
     if (closed <= p.have) return true;
-    return put(db, p.key, { v: VER, t0: p.t0, n: closed, at: now,
-                            o: p.o.slice(0, closed), h: p.h.slice(0, closed), l: p.l.slice(0, closed), c: p.c.slice(0, closed) });
+    return put(db, p.key, { ver: VER, t0: p.t0, n: closed, at: now,
+                            o: p.o.slice(0, closed), h: p.h.slice(0, closed), l: p.l.slice(0, closed), c: p.c.slice(0, closed), v: p.v.slice(0, closed) });
   }
 
   // 격자 끝의 빈 봉(아직 안 나온 봉)을 잘라 계산용 격자로
   function finish(p, upto) {
     let n = Math.min(upto, p.n);
     while (n > 0 && isNaN(p.c[n - 1])) n--;
-    return { t0: p.t0, o: p.o.slice(0, n), h: p.h.slice(0, n), l: p.l.slice(0, n), c: p.c.slice(0, n), fund: new Float64Array(n) };
+    return { t0: p.t0, o: p.o.slice(0, n), h: p.h.slice(0, n), l: p.l.slice(0, n), c: p.c.slice(0, n), v: p.v.slice(0, n), fund: new Float64Array(n) };
   }
 
   async function fundingList(db) {
@@ -151,7 +151,7 @@
         const rows = await getJSON(p.url + '?symbol=BTCUSDT&interval=15m&limit=' + CHUNK + '&startTime=' + st + '&endTime=' + en);
         for (const r of rows) {
           const k = Math.round((r[0] - p.t0) / BAR);
-          if (k >= 0 && k < p.n) { p.o[k] = +r[1]; p.h[k] = +r[2]; p.l[k] = +r[3]; p.c[k] = +r[4]; }
+          if (k >= 0 && k < p.n) { p.o[k] = +r[1]; p.h[k] = +r[2]; p.l[k] = +r[3]; p.c[k] = +r[4]; p.v[k] = +r[5]; }
         }
         p.got.add(i);
         while (p.got.has(p.next)) { p.got.delete(p.next); p.next = Math.min(p.n, p.next + CHUNK); }
@@ -176,7 +176,7 @@
     info.spotTo = spot.o.length ? spot.t0 + (spot.o.length - 1) * BAR : null;
     info.futTo = fut.t0 + (fut.o.length - 1) * BAR;
     info.funding = fund.length;
-    return { spot: spot.o.length ? spot : null, fut, info };
+    return { spot: spot.o.length ? spot : null, fut, fund, info };   // fund: [시각, 펀딩비] 목록 (내려받기용 원자료)
   }
 
   async function clear() {

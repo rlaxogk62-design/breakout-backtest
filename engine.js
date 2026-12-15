@@ -58,7 +58,7 @@
       complete[d] = cnt === PER ? 1 : 0;
       od[d] = g.o[s0]; hd[d] = hi; ld[d] = lo; cd[d] = lastC;
     }
-    return { key, t0: g.t0, day0: g.t0 / DAY, nd, n, complete, od, hd, ld, cd, o: g.o, h: g.h, l: g.l, c: g.c, fund: g.fund };
+    return { key, t0: g.t0, day0: g.t0 / DAY, nd, n, complete, od, hd, ld, cd, o: g.o, h: g.h, l: g.l, c: g.c, v: g.v || null, fund: g.fund };
   }
 
   // 현물(없어도 됨)과 선물을 잇는다. 큰 추세용 종가도 2019-10-01 전은 현물, 그 뒤는 선물로 채운다
@@ -270,6 +270,61 @@
     return out;
   }
 
+  // ---- 그날까지의 자료로만 값을 고르기 ----
+  // 후보 (k, N) 하나를 from 부터 끝까지 한 번 돌려 둔다. 하루하루가 서로 독립이라 날짜로 잘라 써도 같은 거래다.
+  // ps · pq 는 손익과 손익 제곱의 누적 합 (기간을 잘라 평균 · t값을 바로 내려고)
+  function candidate(M, P, k, N, from) {
+    const trades = run(M, Object.assign({}, P, { k, N, from, to: Infinity })).trades, n = trades.length;
+    const D = new Int32Array(n), ps = new Float64Array(n + 1), pq = new Float64Array(n + 1);
+    for (let i = 0; i < n; i++) {
+      const p = trades[i].pnl;
+      D[i] = trades[i].D; ps[i + 1] = ps[i] + p; pq[i + 1] = pq[i] + p * p;
+    }
+    return { k, N, trades, D, ps, pq };
+  }
+
+  // 후보 c 가 [a, b) 날에 한 거래의 성적. i · j 는 거래 목록에서의 자리
+  function span(c, a, b) {
+    const lower = x => { let lo = 0, hi = c.D.length; while (lo < hi) { const m = (lo + hi) >> 1; if (c.D[m] < x) lo = m + 1; else hi = m; } return lo; };
+    const i = lower(a), j = lower(b), n = j - i;
+    if (!n) return { n: 0, sum: 0, mean: NaN, t: NaN, i, j };
+    const sum = c.ps[j] - c.ps[i], mean = sum / n;
+    const sd = n > 1 ? Math.sqrt(Math.max(0, c.pq[j] - c.pq[i] - n * mean * mean) / (n - 1)) : NaN;
+    return { n, sum, mean, t: sd > 0 ? mean / (sd / Math.sqrt(n)) : NaN, i, j };
+  }
+
+  // 적용 기간을 months 달씩 끊는다 (달 첫날에서). 학습은 적용 첫날 전날까지: win 일 동안 (0 이면 start 부터 전부)
+  function steps(start, first, end, months, win) {
+    const out = [], d = new Date(first * DAY), y = d.getUTCFullYear();
+    let m = d.getUTCMonth();
+    for (let s = first; s < end;) {
+      m += months;
+      const e = Math.min(end, Date.UTC(y, m, 1) / DAY);
+      out.push({ a: win ? Math.max(start, s - win) : start, b: s, s, e });
+      s = e;
+    }
+    return out;
+  }
+
+  // 구간마다: 학습 [a, b) 에서 점수(opt.metric: t · mean · sum)가 가장 높은 후보를 골라 적용 [s, e) 에 쓴다.
+  // 학습 거래가 opt.minN 건이 안 되는 후보는 빼고, opt.rest 면 가장 좋은 점수도 0 이하일 때 그 구간은 쉰다
+  function walk(cands, stepList, opt) {
+    const metric = opt.metric || 't', minN = Math.max(2, opt.minN || 0), trades = [], out = [];
+    for (const st of stepList) {
+      let pick = -1, best = -Infinity;
+      const grid = cands.map((c, i) => {
+        const train = span(c, st.a, st.b), test = span(c, st.s, st.e);
+        const score = train.n >= minN ? train[metric] : NaN;
+        if (score > best) { best = score; pick = i; }
+        return { k: c.k, N: c.N, train, test, score };
+      });
+      if (opt.rest && !(best > 0)) pick = -1;
+      if (pick >= 0) { const c = cands[pick], g = grid[pick].test; for (let i = g.i; i < g.j; i++) trades.push(c.trades[i]); }
+      out.push(Object.assign({}, st, { grid, pick, score: best }));
+    }
+    return { steps: out, trades };
+  }
+
   // 아직 끝나지 않은 오늘 (선물 마지막 날): 기준가와 지금 상태
   function today(M, P) {
     const m = M.fut, d = m.nd - 1, D = m.day0 + d, s0 = d * PER;
@@ -311,5 +366,5 @@
   }
 
   return { DAY, BAR, PER, MMR, SWITCH, dayOf, grid, addFunding, prep, market, trend, settle, look, run,
-           summarize, randomBeat, sweep, today, daily };
+           summarize, randomBeat, sweep, candidate, span, steps, walk, today, daily };
 }));

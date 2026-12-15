@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>단타 백테스트 — 변동성 돌파를 15분봉으로 다시 계산</title>
-<meta name="description" content="기간·규칙·배율을 넣으면 바이낸스 BTCUSDT 15분봉으로 변동성 돌파 단타를 다시 계산해 자산 변화, 해마다 성적, 매매 일지를 보여 줍니다.">
+<meta name="description" content="기간·규칙·배율을 넣으면 바이낸스 BTCUSDT 15분봉으로 변동성 돌파 단타를 다시 계산해 자산 변화, 15분봉 그래프, 매매 일지, 값을 고른 과정을 보여 줍니다.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="style.css">
@@ -21,6 +21,7 @@
   <a class="tab" href="#years">해마다</a>
   <a class="tab" href="#log">매매 일지</a>
   <a class="tab" href="#sweep">주변 설정</a>
+  <a class="tab" href="#learn">학습 과정</a>
   <a class="tab" href="#how">계산 방법</a>
 </nav>
 
@@ -91,7 +92,7 @@
           <div class="tl" id="tl"></div>
           <div class="b3">
             <div><h2>자료</h2><p id="b-data">바이낸스 BTCUSDT 15분봉. 2019-09까지는 현물, 그 뒤는 선물(무기한)과 실제 펀딩비입니다.</p></div>
-            <div><h2>규칙을 정한 방법</h2><p><b>학습시킨 모델이 아니라 정해진 계산식</b>입니다. k 0.5와 50일 추세는 2018-04 ~ 2026-12-10 자료에 여러 값을 넣어 보고 골랐습니다. 그래서 이 기간 성적은 좋게 나오기 쉽습니다.</p></div>
+            <div><h2>규칙을 정한 방법</h2><p><b>학습시킨 모델이 아니라 정해진 계산식</b>입니다. k 0.5와 50일 추세는 2018-04 ~ 2026-12-10 자료에 여러 값을 넣어 보고 골랐습니다. 그래서 이 기간 성적은 좋게 나오기 쉽습니다. 그날까지의 자료로만 골랐을 때의 성적은 <a href="#learn">학습 과정</a>에 있습니다.</p></div>
             <div><h2>지금 적용</h2><p id="b-now">2026-12-11에 규칙을 고정했고 12-12 오전 9시부터 가상 매매로 기록합니다(실제 주문 없음).</p></div>
           </div>
         </div>
@@ -111,16 +112,19 @@
       </section>
 
       <section id="chart">
-        <div class="card">
-          <div class="cardhead"><span class="kicker">가격</span>하루봉과 들어간 날<span class="sub">세모 = 들어간 날 (위 롱 · 아래 숏), 초록은 이긴 거래 · 빨강은 진 거래. 누르면 그날 15분봉을 봅니다</span></div>
-          <div class="chart tall" id="price"></div>
-          <p class="note">아래 막대로 기간을 넓히고 좁힙니다. 그래프를 끌면 옆으로 움직이고, Ctrl+휠로 확대합니다. 값을 바꿔도 보던 기간은 그대로 둡니다.</p>
+        <div class="card bn" id="kcard">
+          <div class="cardhead"><span class="kicker">차트</span>BTCUSDT<span class="sub" id="k-src">무기한 선물 · 15분봉</span>
+            <div class="seg small" data-id="iv"><button data-v="15m">15분</button><button data-v="1h">1시간</button><button data-v="4h">4시간</button><button data-v="1d">1일</button></div>
+            <span class="row nav"><button id="day-prev">앞 거래</button><button id="day-next">다음 거래</button><button id="k-last">최신</button>
+              <button class="sq" id="k-out" aria-label="넓게 보기" title="넓게 보기">−</button><button class="sq" id="k-in" aria-label="좁혀 보기" title="좁혀 보기">+</button>
+              <input type="date" id="k-date" min="2017-08-18" aria-label="날짜로 가기" title="날짜로 가기"></span></div>
+          <div class="kread" id="k-read"></div>
+          <div class="chart k" id="kc"></div>
+          <p class="note">시각은 한국 시각이고 하루는 오전 9시에 바뀝니다(세로선). 점선 = 그날의 롱·숏 기준가(흐린 쪽은 큰 추세 때문에 보지 않음), 세모 = 들어간 곳, 마름모 = 나온 곳. 끌면 옆으로 움직이고 Ctrl+휠이나 − + 로 넓히고 좁힙니다. 봉을 누르면 그날 내용이 아래에 나옵니다.</p>
         </div>
         <div class="card" id="daycard">
-          <div class="cardhead"><span class="kicker">그날</span><span id="day-title">그날 15분봉</span>
-            <span class="row nav"><button id="day-prev">앞 거래</button><button id="day-next">다음 거래</button></span></div>
-          <div class="dayrow"><div class="chart" id="day"></div><ul class="facts" id="day-facts"></ul></div>
-          <p class="note">점선 = 기준가 (흐린 점선은 큰 추세 때문에 보지 않은 쪽). 세모 = 들어간 곳, 마름모 = 나온 곳.</p>
+          <div class="cardhead"><span class="kicker">그날</span><span id="day-title">고른 날</span></div>
+          <ul class="facts" id="day-facts"></ul>
         </div>
         <div class="card today" id="today" hidden></div>
       </section>
@@ -151,9 +155,67 @@
         </div>
       </section>
 
+      <section id="learn">
+        <div class="card">
+          <div class="cardhead"><span class="kicker">학습</span>그날까지의 자료로만 값을 골랐다면<span class="sub">2026년에 쓸 값은 2025년까지의 자료로만 고릅니다</span></div>
+          <div class="lset">
+            <div><div class="lab">값을 다시 고르는 때</div><div class="seg small" data-id="lstep"><button data-v="y">해마다</button><button data-v="h">반년마다</button><button data-v="q">분기마다</button></div></div>
+            <div><div class="lab">고를 때 보는 자료</div><div class="seg small" data-id="lwin"><button data-v="0">그날까지 전부</button><button data-v="3">최근 3년</button><button data-v="2">최근 2년</button><button data-v="1">최근 1년</button></div></div>
+            <div><div class="lab">고르는 기준</div><div class="seg small" data-id="lmet"><button data-v="t">t값</button><button data-v="mean">거래당 순수익</button><button data-v="sum">순수익 합계</button></div></div>
+          </div>
+          <p class="lead" id="l-lead">시세를 받으면 계산합니다.</p>
+          <div class="kpis four" id="l-kpis"></div>
+          <div class="wf" id="l-steps"></div>
+          <h2 class="mini">그렇게 이어 붙인 자산 변화</h2>
+          <div class="chart low2" id="leq"></div>
+          <p class="note">줄 하나가 한 번의 학습입니다. 줄을 누르면 그때 고른 과정이 아래에 나옵니다. 고르는 값은 기준가 폭 k와 큰 추세 두 가지(후보 30가지)이고, 방향·보유 시간·손절·레버리지·비용은 왼쪽 설정을 그대로 씁니다. 점선은 지금 화면의 k·큰 추세를 2019-01-01부터 고정했을 때입니다.</p>
+        </div>
+        <div class="card">
+          <div class="cardhead"><span class="kicker">과정</span>이 구간은 이렇게 골랐습니다<span class="sub" id="l-dtitle"></span>
+            <span class="row nav"><button id="l-prev">앞 구간</button><button id="l-next">다음 구간</button></span></div>
+          <p class="lead" id="l-dtext"></p>
+          <div class="two">
+            <div><h2 class="mini" id="l-train-h">고를 때 본 점수</h2><div class="scroll" id="l-train"></div></div>
+            <div><h2 class="mini" id="l-test-h">그 뒤 실제</h2><div class="scroll" id="l-test"></div></div>
+          </div>
+          <p class="note" id="l-dnote"></p>
+        </div>
+        <div class="card">
+          <div class="cardhead"><span class="kicker">구간</span>구간마다 고른 값과 그 뒤 성적<span class="sub">줄을 누르면 위에 그 구간의 과정이 나옵니다</span></div>
+          <div class="scroll" id="l-table"></div>
+          <p class="note">t값은 평균 수익이 들쭉날쭉한 정도에 견줘 얼마나 뚜렷한지를 나타내고, 2를 넘으면 운으로 보기 어렵습니다. 가장 좋은 후보도 점수가 0 이하이면 그 구간은 쉽니다. 한계: 후보 30가지와 규칙의 틀(변동성 돌파, 다음 날 9시 청산)은 전체 기간을 본 뒤에 정한 것이라, 이 계산도 그만큼은 좋게 나올 수 있습니다.</p>
+        </div>
+      </section>
+
       <section id="how">
         <div class="card">
-          <div class="cardhead"><span class="kicker">방법</span>이 화면은 어떻게 계산하나요</div>
+          <div class="cardhead"><span class="kicker">흐름</span>이 결과는 어떤 자료로, 어떻게 만들었나<span class="sub">단계마다 쓴 자료를 파일로 내려받을 수 있습니다</span></div>
+          <div class="flow" id="f-lanes"><p class="empty">시세를 받으면 채워집니다.</p></div>
+          <p class="note">네 줄이 같은 시간 축입니다. ② 값을 고를 때 본 자료와 ③ 그 값을 시험한 자료가 겹치지 않아야 믿을 수 있는 성적입니다. ②·③은 학습 과정 탭에서 고른 방식(다시 고르는 때 · 보는 자료 · 기준)을 따르고, ④는 왼쪽 설정의 기간입니다.</p>
+        </div>
+        <div class="card">
+          <div class="cardhead"><span class="kicker">① 자료</span>들어간 자료<span class="sub">바이낸스 공개 시세를 받은 그대로</span></div>
+          <div class="scroll" id="f1"></div>
+          <p class="note">15분봉 파일의 열은 시각(UTC · 한국), 시가, 고가, 저가, 종가, 거래량(BTC)입니다. API 키 없이 누구나 받을 수 있는 자료이고, 파일은 이 브라우저 안에서 만들어 내 컴퓨터에만 저장됩니다. 엑셀에서 바로 열립니다(선물 15분봉은 약 25만 줄).</p>
+        </div>
+        <div class="card">
+          <div class="cardhead"><span class="kicker">② 학습</span>값을 어떻게 골랐나<span class="sub">고르는 값은 기준가 폭 k와 큰 추세 두 가지</span></div>
+          <p class="lead" id="f2-text"></p>
+          <div class="scroll" id="f2"></div>
+          <p class="note" id="f2-note"></p>
+        </div>
+        <div class="card">
+          <div class="cardhead"><span class="kicker">③ 검증</span>어떤 자료로 시험했나<span class="sub">값을 고를 때 쓰지 않은 자료</span></div>
+          <div class="scroll" id="f3"></div>
+          <p class="note">검증 자료는 값을 고른 날보다 뒤의 자료입니다. 구간마다 한 검증을 이어 붙인 것이 학습 과정 탭의 자산 그래프입니다. 가상 매매 기록은 규칙을 고정한 뒤에 생긴 자료라 가장 엄격한 검증이지만 아직 며칠뿐입니다.</p>
+        </div>
+        <div class="card">
+          <div class="cardhead"><span class="kicker">④ 결과</span>백테스트 결과에 쓴 자료<span class="sub">화면의 성적 숫자가 나온 자료</span></div>
+          <div class="scroll" id="f4"></div>
+          <p class="note" id="f4-note"></p>
+        </div>
+        <div class="card">
+          <div class="cardhead"><span class="kicker">계산식</span>하루를 이렇게 계산합니다</div>
           <ul class="how">
             <li><b>하루</b>는 한국 시각 오전 9시(UTC 0시)부터 다음 날 오전 9시까지입니다. 하루에 한 번만 거래합니다.</li>
             <li><b>들어가기</b>: 기준가 = 오늘 시가 ± k × 어제 (고가 − 저가). 15분봉 고가·저가로 어느 기준가에 먼저 닿았는지 봅니다. 그 봉이 이미 기준가 너머에서 열렸으면 그 봉 시가에 들어간 것으로 칩니다. 같은 15분봉에서 양쪽에 다 닿으면 순서를 알 수 없어 그날은 쉽니다.</li>
@@ -162,7 +224,8 @@
             <li><b>비용</b>: 들어갈 때와 나올 때 수수료(처음 값 0.045%, 바이낸스 시장가), 들어갈 때 미끄러짐(처음 값 0.02%), 보유 중 실제 펀딩비(8시간마다)를 뺍니다. 손익은 레버리지 전 비율이고, 자산은 거래마다 (1 + 레버리지 × 증거금 비중 × 손익) 배가 됩니다.</li>
             <li><b>강제청산</b>: 유지 증거금률 0.4%로 청산 가격을 잡고, 들어간 봉부터 15분봉 최저·최고가가 닿으면 그 거래의 증거금을 모두 잃은 것으로 봅니다. 손절이 청산 가격보다 가까우면 손절이 먼저 걸립니다.</li>
             <li><b>위쪽 숫자</b>: 거래당 순수익은 수수료·펀딩비를 뺀 값의 평균(레버리지 전)이고, t값이 2를 넘으면 운으로 보기 어렵습니다. 무작위 방향 대비는 같은 날·같은 시각에 방향만 무작위로 2,000번 해 본 것보다 나았던 비율입니다. 값을 바꾸면 <b>바꾸기 전</b> 결과가 점선과 ▲▼ 숫자로 남고, '지금을 기준으로 고정'을 누르면 그 결과와 계속 견줍니다.</li>
-            <li><b>자료</b>: 바이낸스 공개 시세를 이 브라우저가 직접 받아 저장해 둡니다. 2019-09-30까지는 선물이 없어 현물 BTCUSDT 15분봉(펀딩 없음)을, 2019-10-01부터 선물 BTCUSDT 무기한을 씁니다. 큰 추세 평균도 같은 방식으로 잇습니다. 그날이나 전날에 15분봉이 하나라도 빠졌으면 거래하지 않습니다(처음 기간의 현물 자료에 빠진 구간 9군데). <span id="data-line"></span></li>
+            <li><b>학습 과정</b>: 기준일마다 그 전날까지의 자료만으로 후보 30가지(k 여섯 × 큰 추세 다섯)를 계산해 점수가 가장 높은 값을 고르고, 다음 기준일까지 그 값으로 거래합니다. 그래서 어느 날의 거래에도 그날 뒤의 자료는 쓰이지 않습니다.</li>
+            <li><b>자료</b>: 바이낸스 공개 시세를 이 브라우저가 직접 받아 저장해 둡니다. 2019-09-30까지는 선물이 없어 현물 BTCUSDT 15분봉(펀딩 없음)을, 2019-10-01부터 선물 BTCUSDT 무기한을 씁니다. 1시간·4시간·1일 봉과 이동평균(7·25·99)은 이 15분봉을 묶어 만듭니다. 큰 추세 평균도 같은 방식으로 잇습니다. 그날이나 전날에 15분봉이 하나라도 빠졌으면 거래하지 않습니다(처음 기간의 현물 자료에 빠진 구간 9군데). <span id="data-line"></span></li>
             <li><b>검산</b>: 처음 값(손절·익절 없음)에서 파이썬 백테스트와 58가지 경우, 거래 26,648건이 날짜·방향·가격·손익까지 같습니다. 2018-04 ~ 2026-12-10, k 0.5 · 50일 추세 · 5배는 1,305건, 자산 ×12.05, 최대 낙폭 −51%입니다. 이 화면이 바이낸스에서 받은 15분봉·펀딩비도 파이썬이 쓴 자료와 봉 하나하나 같습니다(2026-12-11 확인).</li>
             <li><b>한계</b>: 15분봉 안의 가격 순서는 모릅니다. 실제 주문은 미끄러짐이 더 크거나 체결이 늦을 수 있습니다. 여러 설정을 돌려 보고 가장 좋은 것을 고르면 과거에만 맞는 규칙이 되기 쉽습니다.</li>
           </ul>
