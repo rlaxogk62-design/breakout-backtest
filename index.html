@@ -15,7 +15,8 @@
   <div class="badge" id="badge">시세 준비 중</div>
 </header>
 <nav class="tabs" aria-label="바로 가기">
-  <a class="tab on" href="#result">결과</a>
+  <a class="tab on" href="#basis">자료와 규칙</a>
+  <a class="tab" href="#result">결과</a>
   <a class="tab" href="#chart">가격과 매매</a>
   <a class="tab" href="#years">해마다</a>
   <a class="tab" href="#log">매매 일지</a>
@@ -84,6 +85,18 @@
     </aside>
 
     <div class="results">
+      <section id="basis">
+        <div class="card basis">
+          <div class="cardhead"><span class="kicker">적용 중</span>자료와 규칙<span class="sub">기록 중인 규칙: k × 0.50 · 50일 추세 · 롱·숏 · 다음 날 9시 청산 · 5배 · 증거금 25%</span><span class="pill" id="b-same"></span></div>
+          <div class="tl" id="tl"></div>
+          <div class="b3">
+            <div><h2>자료</h2><p id="b-data">바이낸스 BTCUSDT 15분봉. 2019-09까지는 현물, 그 뒤는 선물(무기한)과 실제 펀딩비입니다.</p></div>
+            <div><h2>규칙을 정한 방법</h2><p><b>학습시킨 모델이 아니라 정해진 계산식</b>입니다. k 0.5와 50일 추세는 2018-04 ~ 2026-12-10 자료에 여러 값을 넣어 보고 골랐습니다. 그래서 이 기간 성적은 좋게 나오기 쉽습니다.</p></div>
+            <div><h2>지금 적용</h2><p id="b-now">2026-12-11에 규칙을 고정했고 12-12 오전 9시부터 가상 매매로 기록합니다(실제 주문 없음).</p></div>
+          </div>
+        </div>
+      </section>
+
       <section id="result">
         <div class="card info" id="notice"><p>시세를 받는 중입니다. 처음에는 15분봉 약 33만 개를 받느라 30초쯤 걸리고, 그다음부터는 새로 나온 봉만 받습니다.</p></div>
         <div class="kpis" id="kpis"></div>

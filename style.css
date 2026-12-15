@@ -51,7 +51,6 @@ label.cap input { margin-top: 6px; font-size: 16px; }
 
 /* 결과 */
 .results { min-width: 0; }
-.results section { scroll-margin-top: 124px; }
 .cardhead .sub { font-weight: 400; font-size: 12px; color: var(--muted); letter-spacing: 0; }
 .cardhead .tools, .cardhead .seg, .cardhead .nav { margin: 0 0 0 auto; }
 .inline { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 400; color: var(--muted); cursor: pointer; }
@@ -62,6 +61,32 @@ label.cap input { margin-top: 6px; font-size: 16px; }
 .info[hidden] { display: none; }
 .today b, .note b { color: var(--ink); }
 .err { margin: 0; padding: 12px 14px; border-radius: var(--radius); background: var(--bad-bg); color: var(--bad) !important; }
+
+/* 자료와 규칙: 어떤 기간의 자료로 정했고 지금 무엇이 적용 중인지 */
+.basis .pill { margin-left: auto; }
+.tl { display: grid; grid-template-columns: minmax(0, 1fr) 176px; gap: 0 10px; }
+.tl > * { min-width: 0; }
+.tl .cap { align-self: end; margin-bottom: 5px; font-size: 12px; line-height: 1.5; color: var(--muted); word-break: keep-all; }
+.tl .cap b { color: var(--ink); }
+.tl .nb { white-space: nowrap; }
+.tl .key { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.tl .key b { color: var(--ink); }
+.tl .key i { width: 20px; height: 5px; border-radius: 99px; background: var(--accent); }
+.tl .bar { display: flex; gap: 2px; height: 30px; }
+.tl .bar i { display: flex; align-items: center; min-width: 0; padding: 0 10px; overflow: hidden; border-radius: 4px; font-style: normal; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.tl .spot { background: #E6E8DA; color: var(--text); }
+.tl .fut { background: #CFD4BC; color: var(--ink); }
+.tl .paper { flex: 1; background: var(--char); color: var(--lime); }
+.tl .sel { position: relative; height: 5px; margin-top: 5px; border-radius: 99px; background: var(--line); }
+.tl .sel i { position: absolute; top: 0; bottom: 0; border-radius: 99px; background: var(--accent); }
+.tl .yrs { position: relative; height: 16px; margin-top: 3px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tl .yrs span { position: absolute; transform: translateX(-50%); }
+.tl .yrs span.l { transform: none; left: 0; white-space: nowrap; }
+.b3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 26px; margin-top: 12px; }
+.b3 h2 { margin: 0 0 2px; font-size: 13px; font-weight: 700; color: var(--ink); }
+.b3 p { margin: 0; font-size: 13px; line-height: 1.7; color: var(--text); word-break: keep-all; }
+.b3 b { color: var(--ink); }
+.b3 .off { color: var(--warn); }
 
 /* 위쪽 숫자 여섯 개: 한 줄. 첫 칸(최종 자산)만 숯빛 */
 .kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
@@ -124,9 +149,9 @@ table.data.sweep td.cur { outline: 2px solid var(--char); outline-offset: -2px; 
 
 @media (max-width: 1380px) { .kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 1300px) { .dayrow { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 700px) { .b3 { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 1000px) {
   html { scroll-padding-top: 110px; }
-  .results section { scroll-margin-top: 110px; }
   .work { grid-template-columns: minmax(0, 1fr); }
   .panel { position: static; max-height: none; }
 }
@@ -137,5 +162,8 @@ table.data.sweep td.cur { outline: 2px solid var(--char); outline-offset: -2px; 
   .card { padding: 16px; }
   .chart, .chart.eq { height: 300px; }
   .chart.tall { height: 340px; }
-  .cardhead .tools, .cardhead .seg, .cardhead .nav { margin-left: 0; }
+  .cardhead .tools, .cardhead .seg, .cardhead .nav, .basis .pill { margin-left: 0; }
+  .tl { grid-template-columns: minmax(0, 1fr) 104px; gap: 0 6px; }
+  .tl .bar i { padding: 0 7px; }
+  .tl .w, .tl .yrs span:nth-child(even) { display: none; }
 }

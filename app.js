@@ -43,15 +43,15 @@
     slip: x => x.toFixed(2) + '%',
   };
 
-  function params() {
+  function params(v = V) {
     let from, to = Infinity;
-    if (V.period === 'custom') { from = E.dayOf(V.from); if (V.to) to = E.dayOf(V.to) + 1; }
-    else if (V.period === 'y1') from = (M ? M.dayEnd - 1 : Math.floor(Date.now() / DAY)) - 365;
-    else { const p = PERIODS[V.period] || PERIODS.all; from = E.dayOf(p[0]); if (p[1]) to = E.dayOf(p[1]) + 1; }
+    if (v.period === 'custom') { from = E.dayOf(v.from); if (v.to) to = E.dayOf(v.to) + 1; }
+    else if (v.period === 'y1') from = (M ? M.dayEnd - 1 : Math.floor(Date.now() / DAY)) - 365;
+    else { const p = PERIODS[v.period] || PERIODS.all; from = E.dayOf(p[0]); if (p[1]) to = E.dayOf(p[1]) + 1; }
     if (!Number.isFinite(from)) from = E.dayOf('2018-04-01');
     if (Number.isNaN(to)) to = Infinity;
-    return { from, to, k: V.k, N: V.N, dir: V.dir, minRange: V.minRange / 100, hold: V.hold >= 24 ? 0 : V.hold,
-             sl: V.sl / 100, tp: V.tp / 100, lev: V.lev, ratio: V.ratio / 100, fee: V.fee / 100, slip: V.slip / 100, funding: V.funding };
+    return { from, to, k: v.k, N: v.N, dir: v.dir, minRange: v.minRange / 100, hold: v.hold >= 24 ? 0 : v.hold,
+             sl: v.sl / 100, tp: v.tp / 100, lev: v.lev, ratio: v.ratio / 100, fee: v.fee / 100, slip: v.slip / 100, funding: v.funding };
   }
 
   function syncUI() {
@@ -74,7 +74,7 @@
   let cur = null;        // 지금 결과 (그래프용 점과 요약)
   let last = null;       // 마지막으로 다 그린 결과 — 다음에 값을 바꾸기 시작하면 이것이 '바꾸기 전'이 된다
   let base = null;       // 견줄 결과: 바꾸기 전, 또는 고정한 기준
-  let pin = false, lastChange = 0;
+  let pin = false, lastChange = 0, dataEnd = 0, paper = null;
   const zoomKey = {};
   const charts = {};
   const chart = id => typeof echarts === 'undefined' ? null : (charts[id] || (charts[id] = echarts.init($(id))));
@@ -150,7 +150,7 @@
     cur.rb = rb;
     page = 0;
     if (sel === null || R.first === null || sel < R.first || sel > R.last) sel = R.trades.length ? R.trades[R.trades.length - 1].D : R.last;
-    heroResult(); kpis(); drawEquity(); infoNote(); todayCard(); drawPrice(); drawDay(); drawYears(); yearsTable(); monthsTable(); tradesTable();
+    heroResult(); basisCard(); kpis(); drawEquity(); infoNote(); todayCard(); drawPrice(); drawDay(); drawYears(); yearsTable(); monthsTable(); tradesTable();
     last = cur;
     setTimeout(sweepGrid, 0);
   }
@@ -160,6 +160,42 @@
     $('hero-result').innerHTML = S
       ? `지금 설정이면 ${ds(R.first)}부터 <b>${nf(cap)} → ${nf(cap * S.mult)} USDT</b>, 가장 크게 빠졌을 때 <b>${pc(S.mdd, 0)}</b>입니다.`
       : '고른 기간에는 끝난 거래가 없습니다.';
+  }
+
+  // 어떤 자료로, 어떻게 정한 규칙이, 지금 어떻게 적용되고 있는지
+  function basisCard() {
+    const T0 = E.dayOf('2018-04-01'), span = PAPER - T0, pos = D => Math.max(0, Math.min(1, (D - T0) / span)) * 100;
+    let selA = '', selB = '', selText = '고른 기간에 계산할 날이 없습니다';
+    if (R.first !== null) {
+      const a = pos(R.first), b = pos(R.last + 1);
+      if (b > a) selA = `<i style="left:${a.toFixed(2)}%;width:${Math.max(.6, b - a).toFixed(2)}%"></i>`;
+      if (R.last >= PAPER) selB = '<i style="left:0;width:100%"></i>';
+      selText = `지금 계산 중인 기간 <b>${ds(R.first)} ~ ${ds(R.last)}</b>`;
+    }
+    let yrs = '';
+    for (let y = 2019; y <= 2026; y++) yrs += `<span style="left:${pos(E.dayOf(y + '-01-01')).toFixed(2)}%">${y}</span>`;
+    // 두 칸(이미 본 자료 | 처음 보는 자료)을 줄 단위로 맞춘다: 설명, 막대, 계산 중인 기간, 연도
+    $('tl').innerHTML =
+      `<div class="cap"><span class="w">규칙을 고를 때 </span><b>이미 본 자료</b> · <span class="nb">2018-04-01 ~ 2026-12-10</span></div>
+      <div class="cap"><span class="w">규칙을 정한 뒤 · </span><b>처음 보는 자료</b></div>
+      <div class="bar"><i class="spot" style="flex:${E.SWITCH - T0}">현물<span class="w">&nbsp;자료</span></i><i class="fut" style="flex:${PAPER - E.SWITCH}">선물<span class="w">&nbsp;자료 · 펀딩비 반영</span></i></div>
+      <div class="bar"><i class="paper">가상 매매 기록</i></div>
+      <div class="sel">${selA}</div><div class="sel">${selB}</div>
+      <div class="yrs">${yrs}</div><div class="yrs"><span class="l">${ds(PAPER)} ~</span></div>
+      <div class="key"><i></i>${selText}</div>`;
+
+    $('b-data').innerHTML = `바이낸스 BTCUSDT <b>15분봉</b>. 2019-09까지는 현물, 그 뒤는 선물(무기한)과 실제 펀딩비입니다. 받은 시세는 <b>${kt(dataEnd)}</b>까지.` +
+      (M.spot ? '' : ' 현물 자료는 받지 못했습니다.');
+
+    const off = Object.keys(RULE).filter(k => V[k] !== RULE[k]).map(k => NAME[k] + ' ' + valText(k, RULE[k]) + ' → ' + valText(k, V[k]));
+    const pill = $('b-same');
+    pill.className = 'pill ' + (off.length ? 'warn' : 'good');
+    pill.textContent = off.length ? '화면 설정이 기록 중인 규칙과 다름' : '화면 설정 = 기록 중인 규칙';
+    let rec;
+    if (!paper || paper.r.first === null) rec = '아직 계산할 날이 없습니다.';
+    else rec = `<b>${nf(paper.r.cnt.days)}일째</b> · 끝난 거래 <b>${nf(paper.s ? paper.s.n : 0)}건</b>` + (paper.s ? ` · 자산 <b class="${paper.s.mult >= 1 ? 'up' : 'down'}">${pc(paper.s.mult - 1, 1)}</b>` : '') + '.';
+    $('b-now').innerHTML = `2026-12-11에 규칙을 고정했고 <b>${ds(PAPER).slice(5)} 오전 9시부터 가상 매매로 기록</b>합니다(실제 주문 없음). ${rec}` +
+      (off.length ? `<br><span class="off">화면은 지금 다른 값으로 계산 중: ${off.map(esc).join(' · ')}</span>` : '');
   }
 
   function infoNote() {
@@ -505,6 +541,10 @@
       M = E.market(D.spot ? E.prep(D.spot, 'spot') : null, E.prep(D.fut, 'fut'));
       const inf = D.info, end = Math.min(Date.now(), inf.futTo + BAR);   // 진행 중인 봉은 지금 시각까지
       $('badge').textContent = '시세 ' + kt(end) + '까지';
+      dataEnd = end;
+      const pp = params(Object.assign({}, DEF, { period: 'paper' }));   // 기록 중인 규칙 그대로, 기록 시작일부터
+      const pr = E.run(M, pp, {});
+      paper = { r: pr, s: E.summarize(pr.trades, pp) };
       $('data-line').textContent = `지금 받은 시세: 선물 2019-09-08 ~ ${ymd(end)} ${kt(end, false)}` +
         (D.spot ? ', 현물 2017-08-17 ~ 2019-10-01.' : '.') +
         (inf.stored ? ' 이 브라우저에 저장해 두고 다음에는 새 봉만 받습니다.' : ' 이 브라우저는 저장을 막아 열 때마다 다시 받습니다.');
@@ -566,18 +606,28 @@
   let rt = 0;
   addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => Object.values(charts).forEach(c => c.resize()), 120); });
 
-  // 탭: 지금 보고 있는 곳 표시
-  const tabs = [...document.querySelectorAll('.tabs a')];
+  // 탭: 누르면 그 칸의 머리가 탭 줄 바로 아래에 오게 하고, 지금 보고 있는 칸을 표시
+  const nav = document.querySelector('.tabs'), tabs = [...nav.querySelectorAll('a')];
+  const secs = tabs.map(a => document.querySelector(a.getAttribute('href')));
+  const headBottom = () => nav.getBoundingClientRect().bottom;
+  const mark = on => tabs.forEach(a => { a.classList.toggle('on', a === on); if (a === on) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current'); });
+  function spyNow() {
+    const line = headBottom() + 24;
+    let on = tabs[0];
+    secs.forEach((x, i) => { if (x && x.getBoundingClientRect().top <= line) on = tabs[i]; });
+    if (scrollY > 0 && innerHeight + scrollY >= document.documentElement.scrollHeight - 2) on = tabs[tabs.length - 1];
+    mark(on);
+  }
+  tabs.forEach((a, i) => a.addEventListener('click', e => {
+    if (!secs[i]) return;
+    e.preventDefault();
+    scrollTo(0, i ? Math.max(0, Math.round(secs[i].getBoundingClientRect().top + scrollY - headBottom() - 12)) : 0);
+    mark(a);
+    nav.scrollLeft = Math.max(0, a.offsetLeft - nav.clientWidth / 2 + a.offsetWidth / 2);
+    try { history.replaceState(null, '', a.getAttribute('href')); } catch (err) { /* 파일로 열었을 때 막히면 넘어감 */ }
+  }));
   let spy = 0;
-  addEventListener('scroll', () => {
-    if (spy) return;
-    spy = requestAnimationFrame(() => {
-      spy = 0;
-      let on = tabs[0];
-      for (const a of tabs) { const s = document.querySelector(a.getAttribute('href')); if (s && s.getBoundingClientRect().top < 150) on = a; }
-      tabs.forEach(a => a.classList.toggle('on', a === on));
-    });
-  }, { passive: true });
+  addEventListener('scroll', () => { if (!spy) spy = requestAnimationFrame(() => { spy = 0; spyNow(); }); }, { passive: true });
 
   $('more').open = ['minRange', 'ratio', 'fee', 'slip', 'funding'].some(k => V[k] !== RULE[k]) || V.capital !== DEF.capital;
   if (typeof echarts === 'undefined') $('eq').innerHTML = '<p class="empty">그래프 도구를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요. 숫자와 표는 그대로 계산합니다.</p>';
